@@ -295,6 +295,7 @@ cask "zotero"
 tap "buo/cask-upgrade", trusted: true
 cask "docker/tap/sbx", trusted: true
 tap "octolab/tap", trusted: true
+brew "octolab/tap/harness"
 brew "octolab/tap/indexit"
 brew "octolab/tap/maintainer"
 brew "octolab/tap/pulse"
