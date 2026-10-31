@@ -299,6 +299,7 @@ brew "octolab/tap/harness"
 brew "octolab/tap/indexit"
 brew "octolab/tap/maintainer"
 brew "octolab/tap/pulse"
+brew "octolab/tap/reminders"
 brew "octolab/tap/sparkle"
 cask "octolab/tap/sushi"
 cask "steipete/tap/codexbar", trusted: true
