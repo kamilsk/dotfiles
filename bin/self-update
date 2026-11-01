@@ -69,7 +69,7 @@ function update_apps() {
 
 function brew_step() {
   if "${with_proxy}"; then
-    local -x all_proxy="${PROXY_SOCKS5:?export PROXY_SOCKS5 in ~/.zshenv to use --proxy}"
+    local -x all_proxy="${PROXY_SOCKS5}" # checked before the first step
     local -x http_proxy="${all_proxy}" https_proxy="${all_proxy}"
   fi
   "$@"
@@ -295,6 +295,16 @@ else
       ;;
     esac
   done
+fi
+
+# a missing proxy fails the run before any step, not halfway through it
+if "${with_proxy}" && [ -z "${PROXY_SOCKS5-}" ]; then
+  case " ${UPDATE[*]-} " in
+  *" update_brew "*)
+    echo "self-update: export PROXY_SOCKS5 in ~/.zshenv to use --proxy" >&2
+    exit 1
+    ;;
+  esac
 fi
 
 for update in "${UPDATE[@]}"; do

@@ -212,6 +212,14 @@ run_update() {
   run ! grep -q '^brew ' "${UPDATE_CALLS}"
 }
 
+@test "a missing proxy fails the run before its first step" {
+  run_update --proxy all
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *'PROXY_SOCKS5'* ]]
+  # only the host lookup and the clean-tree check come before it
+  run ! grep -Eqv '^(scutil |git .* status --porcelain$)' "${UPDATE_CALLS}"
+}
+
 @test "--verbose reaches every brew step and combines with --keep-going" {
   local flags
   for flags in '-v' '--verbose' '-k -v' '-v -k'; do
