@@ -17,13 +17,22 @@ if ! command -v brew >/dev/null; then exit 0; fi
 caskroom="$(brew --caskroom)"
 if [ $# -eq 0 ]; then set -- "${caskroom}"/*/; else set -- "${@/#/${caskroom}/}"; fi
 
+# grep -q exits on the first match and xattr dies of SIGPIPE: under pipefail that
+# reads as "not quarantined", so match through a process substitution instead
+quarantined() { grep -q com.apple.quarantine < <(xattr -r -l "$1" 2>/dev/null); }
+
 status=0
+protected=()
 while IFS= read -r app; do
   [ -d "${app}" ] || continue
-  xattr -r -l "${app}" 2>/dev/null | grep -q com.apple.quarantine || continue
-  if xattr -r -d com.apple.quarantine "${app}" 2>/dev/null ||
-    ! xattr -r -l "${app}" 2>/dev/null | grep -q com.apple.quarantine; then
+  quarantined "${app}" || continue
+  if err="$(xattr -r -d com.apple.quarantine "${app}" 2>&1)" ||
+    ! quarantined "${app}"; then
     echo "unquarantined: ${app}"
+  elif [[ "${err}" == *"Operation not permitted"* ]]; then
+    # macOS App Management guards apps that updated themselves; the flag is harmless
+    # once Gatekeeper has approved the app, so this is not a failure
+    protected+=("${app}")
   else
     echo "unquarantine: failed for ${app}" >&2
     status=1
@@ -39,4 +48,9 @@ done < <(
     find "${cask%/}" -mindepth 2 -maxdepth 2 -name '*.app' -type l -exec readlink {} \;
   done | sort -u
 )
+if [ ${#protected[@]} -gt 0 ]; then
+  echo "unquarantine: skipped, protected by App Management:" >&2
+  printf '  %s\n' "${protected[@]}" >&2
+  echo "  grant the terminal access in System Settings → Privacy & Security → App Management" >&2
+fi
 exit "${status}"
