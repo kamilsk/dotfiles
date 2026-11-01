@@ -11,6 +11,7 @@ setup() {
   export CODEX_QUERY_EXIT=0 CODEX_UPDATE_EXIT=0 PLANNOTATOR_UPDATE_EXIT=0 DOCKER_INFO_EXIT=0
   export PLANNOTATOR_LATEST=''
   unset GIT_HTTP_LOW_SPEED_LIMIT GIT_HTTP_LOW_SPEED_TIME
+  unset PROXY_SOCKS5 http_proxy https_proxy all_proxy
   # a temp folder of its own, so a file of the run left behind is seen
   export TMPDIR="${BATS_TEST_TMPDIR}/tmp"
   mkdir -p "${TMPDIR}"
@@ -40,6 +41,9 @@ setup() {
 #!/bin/bash
 name=${0##*/}
 echo "${name} $*" >>"${UPDATE_CALLS}"
+if [ -n "${http_proxy-}${https_proxy-}${all_proxy-}" ]; then
+  printf '%s %s %s %s\n' "${name}" "${http_proxy-}" "${https_proxy-}" "${all_proxy-}" >>"${UPDATE_CALLS}.proxy"
+fi
 if [ -n "${HOMEBREW_BUNDLE_INSTALL_CLEANUP-}${HOMEBREW_BUNDLE_FORCE_INSTALL_CLEANUP-}" ]; then
   echo "${name}: cleanup requested by the environment" >>"${UPDATE_CALLS}"
 fi
@@ -175,6 +179,37 @@ run_update() {
   grep -q '^brew bundle --file=.* --verbose --upgrade' "${UPDATE_CALLS}"
   grep -q '^brew doctor$' "${UPDATE_CALLS}"
   run ! grep -q -- '--verbose' <(grep -v '^brew bundle ' "${UPDATE_CALLS}")
+}
+
+@test "--proxy sends only Homebrew through PROXY_SOCKS5 during all" {
+  export PROXY_SOCKS5='socks5h://proxy.example:1080'
+  run_update --proxy all
+  [ "${status}" -eq 0 ]
+  echo 'brew "git"' >"${SELF_UPDATE_TEST_ROOT}/toolset/test-host.Brewfile"
+  run_update -k --proxy -v all
+  [ "${status}" -eq 0 ]
+  [ "$(sort -u "${UPDATE_CALLS}.proxy")" = "brew ${PROXY_SOCKS5} ${PROXY_SOCKS5} ${PROXY_SOCKS5}" ]
+  [ "$(wc -l <"${UPDATE_CALLS}.proxy")" -eq "$(grep -c '^brew ' "${UPDATE_CALLS}")" ]
+}
+
+@test "without the flag Homebrew keeps the caller's proxy settings" {
+  export PROXY_SOCKS5='socks5h://proxy.example:1080'
+  run_update brew
+  [ "${status}" -eq 0 ]
+  [ ! -e "${UPDATE_CALLS}.proxy" ]
+  export https_proxy='http://ambient.example:3128'
+  run_update brew
+  [ "${status}" -eq 0 ]
+  grep -Fxq "brew  ${https_proxy} " "${UPDATE_CALLS}.proxy"
+}
+
+@test "only a requested Homebrew step requires a configured proxy" {
+  run_update --proxy docker
+  [ "${status}" -eq 0 ]
+  run_update --proxy brew
+  [ "${status}" -eq 1 ]
+  [[ "${output}" == *'PROXY_SOCKS5'* ]]
+  run ! grep -q '^brew ' "${UPDATE_CALLS}"
 }
 
 @test "--verbose reaches every brew step and combines with --keep-going" {

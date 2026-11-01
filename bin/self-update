@@ -9,6 +9,7 @@ root="${HOME}/.dotfiles"
 host=$(scutil --get LocalHostName 2>/dev/null || uname -n)
 host=${host%.local}
 keep_going=false
+with_proxy=false
 verbose_flag= # becomes --verbose with -v, for the steps that can explain themselves
 failures=()
 outcome=failed # becomes success or partial only on the way out
@@ -66,6 +67,14 @@ function update_apps() {
   tolerate mas upgrade
 }
 
+function brew_step() {
+  if "${with_proxy}"; then
+    local -x all_proxy="${PROXY_SOCKS5:?export PROXY_SOCKS5 in ~/.zshenv to use --proxy}"
+    local -x http_proxy="${all_proxy}" https_proxy="${all_proxy}"
+  fi
+  "$@"
+}
+
 function update_brew() {
   if ! command -v brew >/dev/null; then
     return
@@ -73,26 +82,26 @@ function update_brew() {
   local common="${root}/toolset/Brewfile"
   local own="${root}/toolset/${host}.Brewfile"
 
-  brew update --force --quiet
+  brew_step brew update --force --quiet
   # brew bundle stays verbose: without it the install output is captured, so a long
   # download or a prompt looks like a hang; -v makes only the other steps verbose
 
   # an empty host file would clean up everything, so it counts as missing
   if [ -s "${own}" ]; then
-    tolerate brew bundle --file="${own}" --verbose --upgrade --force --force-cleanup
+    brew_step tolerate brew bundle --file="${own}" --verbose --upgrade --force --force-cleanup
   else
     # without the host's own list the common one is only a minimum: cleaning up to it
     # would uninstall everything else, so it only installs and upgrades
     notice "no Brewfile for host '${host}' in ${root}/toolset; installing the common one without cleanup"
     # the environment can request cleanup too, so it is cleared for this call
-    tolerate env -u HOMEBREW_BUNDLE_INSTALL_CLEANUP -u HOMEBREW_BUNDLE_FORCE_INSTALL_CLEANUP \
+    brew_step tolerate env -u HOMEBREW_BUNDLE_INSTALL_CLEANUP -u HOMEBREW_BUNDLE_FORCE_INSTALL_CLEANUP \
       brew bundle --file="${common}" --verbose --upgrade --force
   fi
-  brew upgrade --formula --yes
-  tolerate brew cu --all --cleanup --no-brew-update --yes ${verbose_flag:+"${verbose_flag}"}
+  brew_step brew upgrade --formula --yes
+  brew_step tolerate brew cu --all --cleanup --no-brew-update --yes ${verbose_flag:+"${verbose_flag}"}
   "${root}"/bin/unquarantine || notice "unquarantine: some apps are still quarantined"
   # warnings are printed either way; --verbose adds the environment dump for bug reports
-  brew doctor ${verbose_flag:+"${verbose_flag}"} || true
+  brew_step brew doctor ${verbose_flag:+"${verbose_flag}"} || true
 }
 
 # `daemon version` asks the running daemon over this socket and fails without one,
@@ -233,6 +242,10 @@ while [ $# -gt 0 ]; do
   case "${1}" in
   -k | --keep-going)
     keep_going=true
+    shift
+    ;;
+  --proxy)
+    with_proxy=true
     shift
     ;;
   -v | --verbose)

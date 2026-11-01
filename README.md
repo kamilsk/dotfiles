@@ -13,6 +13,8 @@ $ curl -sSfL https://install.octolab.org/dotfiles | bash
 
 When you have it, just use `$ self-update` to sync it with the remote.
 
+To proxy the Homebrew step, export `PROXY_SOCKS5` as a `socks5h://host:port` URL in `~/.zshenv` and run `self-update --proxy all`.
+
 ## 📰 Articles
 
 - [Advanced Bash-Scripting Guide](https://tldp.org/LDP/abs/html/index.html).
