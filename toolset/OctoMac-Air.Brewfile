@@ -22,6 +22,7 @@ brew "go"
 brew "golangci-lint"
 brew "goreleaser"
 brew "grpcurl"
+brew "gum"
 brew "jq"
 brew "mas"
 brew "node"
@@ -60,7 +61,6 @@ cask "thebrowsercompany-dia"
 cask "warp"
 cask "yandex"
 cask "zed"
-cask "zoom"
 
 tap "buo/cask-upgrade", trusted: true
 cask "docker/tap/sbx", trusted: true
