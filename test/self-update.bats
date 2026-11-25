@@ -36,6 +36,8 @@ setup() {
   # shellcheck disable=SC2016
   sed 's|^root=.*|root="${SELF_UPDATE_TEST_ROOT}"|' \
     "${BATS_TEST_DIRNAME}/../bin/self-update" >"${SELF_UPDATE_TEST_ROOT}/bin/self-update"
+  mkdir -p "${SELF_UPDATE_TEST_ROOT}/bin/lib"
+  ln -s "${BATS_TEST_DIRNAME}/../bin/lib/plannotator" "${SELF_UPDATE_TEST_ROOT}/bin/lib/plannotator"
   ln -s "$(command -v jq)" "${commands}/jq"
   cat >"${commands}/stub" <<'SH'
 #!/bin/bash
@@ -57,6 +59,12 @@ case "${name} $*" in
     echo "plannotator: git ${GIT_HTTP_LOW_SPEED_LIMIT-} ${GIT_HTTP_LOW_SPEED_TIME-}" >>"${UPDATE_CALLS}"
     if [ -n "${PLANNOTATOR_LATEST}" ]; then
       echo "Plannotator ${PLANNOTATOR_LATEST} is available (you have 0.28.44)."
+      if [ -n "${PLANNOTATOR_TEST_DOWNLOAD-}" ]; then
+        url="https://github.com/backnotprop/plannotator/releases/download/v${PLANNOTATOR_LATEST}/plannotator-darwin-arm64"
+        curl -fsSLI -o /dev/null "${url}.tar.xz"
+        curl -fsSL -o checksum "${url}.sha256"
+        curl -fsSL -C - -o "partial file" "${url}.tar.xz" 2>/dev/null || exit $?
+      fi
       echo "Updated to ${PLANNOTATOR_LATEST}."
     else
       echo 'Plannotator 0.28.44 is installed. Up to date (checked just now).'
@@ -316,6 +324,29 @@ run_update() {
   : >"${UPDATE_CALLS}"
   GIT_HTTP_LOW_SPEED_LIMIT=1000 GIT_HTTP_LOW_SPEED_TIME=10 run_update plannotator
   grep -q '^plannotator: git 1000 10$' "${UPDATE_CALLS}"
+}
+
+@test "only interactive Plannotator binary downloads get a curl meter, including retries" {
+  export PLANNOTATOR_LATEST=0.29.64 PLANNOTATOR_TEST_DOWNLOAD=1
+  run_update plannotator
+  [ "${status}" -eq 0 ]
+  grep -q '^curl -fsSL -C - .*tar.xz$' "${UPDATE_CALLS}"
+  run ! grep -q -- '--no-silent' "${UPDATE_CALLS}"
+
+  : >"${UPDATE_CALLS}"
+  # BSD and util-linux script take the command differently.
+  if [ "${OSTYPE#darwin}" != "${OSTYPE}" ]; then
+    run script -q /dev/null /bin/bash "${SELF_UPDATE_TEST_ROOT}/bin/self-update" plannotator
+  else
+    # The shell started by script expands the exported fixture path.
+    # shellcheck disable=SC2016
+    run script -qec '/bin/bash "$SELF_UPDATE_TEST_ROOT/bin/self-update" plannotator' /dev/null
+  fi
+  [ "${status}" -eq 0 ]
+  [ "$(grep -c -- '--no-silent' "${UPDATE_CALLS}")" -eq 1 ]
+  grep -q '^curl -fsSL -C - -o partial file .*tar.xz --no-silent --stderr /dev/tty$' "${UPDATE_CALLS}"
+  grep -q '^curl -fsSLI .*tar.xz$' "${UPDATE_CALLS}"
+  grep -q '^curl -fsSL .*sha256$' "${UPDATE_CALLS}"
 }
 
 @test "an interrupted Plannotator update stops the whole run, even with --keep-going" {

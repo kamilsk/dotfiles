@@ -162,11 +162,14 @@ function update_plannotator() {
   fi
 }
 
-# the native updater runs the upstream install.sh, which since 0.28.52 fetches the
-# compressed binary (~45 MB, not ~220 MB) and resumes a dropped download, still
-# without a progress bar; an up-to-date Plannotator is only checked
 function plannotator_update() {
   local status=0
+  # Keep the native updater's locking, retries and checksum verification.
+  # Only its children see the curl wrapper, and only in an interactive run.
+  local -x PATH="${PATH}" SELF_UPDATE_CURL
+  if [ -t 2 ] && ( : >/dev/tty ) 2>/dev/null && SELF_UPDATE_CURL=$(type -P curl); then
+    PATH="${root}/bin/lib/plannotator:${PATH}"
+  fi
   # the git limits keep the Claude Code plugin fetch from hanging on a slow route
   GIT_HTTP_LOW_SPEED_LIMIT="${GIT_HTTP_LOW_SPEED_LIMIT:-1}" \
     GIT_HTTP_LOW_SPEED_TIME="${GIT_HTTP_LOW_SPEED_TIME:-60}" \

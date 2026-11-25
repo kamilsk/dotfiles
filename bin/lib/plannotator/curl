@@ -1,0 +1,9 @@
+#!/usr/bin/env bash
+
+# install.sh captures curl's stderr and discards it for compressed assets.
+# Send the meter directly to the terminal only for the binary transfer.
+# Leave HEAD probes, checksums and unrelated requests alone.
+if [[ ${1-} == -fsSL && ${!#} =~ /releases/download/[^/]+/plannotator-(darwin|linux)-(arm64|x64)(\.tar\.xz|\.gz)?$ ]]; then
+  exec "${SELF_UPDATE_CURL}" "$@" --no-silent --stderr /dev/tty
+fi
+exec "${SELF_UPDATE_CURL}" "$@"
