@@ -55,11 +55,19 @@ case "${name} $*" in
     exit "${CODEX_QUERY_EXIT}"
     ;;
   'codex app-server daemon update --from-cli --yes') exit "${CODEX_UPDATE_EXIT}" ;;
+  'curl -fsSL -C - '*)
+    printf '  %% Total    %% Received %% Xferd  Average Speed   Time    Time     Time  Current\n' >&2
+    printf '                                 Dload  Upload   Total   Spent    Left  Speed\n' >&2
+    printf '\r  0     0    0     0    0     0      0      0 --:--:--  0:00:24 --:--:--     0' >&2
+    printf '\r  0 66.4M    0  335k    0     0  11976      0  1:37:00  0:00:28  1:36:32 97049\n' >&2
+    exit "${CURL_TEST_EXIT:-0}"
+    ;;
   'plannotator update')
     echo "plannotator: git ${GIT_HTTP_LOW_SPEED_LIMIT-} ${GIT_HTTP_LOW_SPEED_TIME-}" >>"${UPDATE_CALLS}"
     if [ -n "${PLANNOTATOR_LATEST}" ]; then
       echo "Plannotator ${PLANNOTATOR_LATEST} is available (you have 0.28.44)."
       if [ -n "${PLANNOTATOR_TEST_DOWNLOAD-}" ]; then
+        if [ -t 2 ]; then stty cols "${METER_COLS:-64}" </dev/tty; fi
         url="https://github.com/backnotprop/plannotator/releases/download/v${PLANNOTATOR_LATEST}/plannotator-darwin-arm64"
         curl -fsSLI -o /dev/null "${url}.tar.xz"
         curl -fsSL -o checksum "${url}.sha256"
@@ -326,14 +334,7 @@ run_update() {
   grep -q '^plannotator: git 1000 10$' "${UPDATE_CALLS}"
 }
 
-@test "only interactive Plannotator binary downloads get a curl meter, including retries" {
-  export PLANNOTATOR_LATEST=0.29.64 PLANNOTATOR_TEST_DOWNLOAD=1
-  run_update plannotator
-  [ "${status}" -eq 0 ]
-  grep -q '^curl -fsSL -C - .*tar.xz$' "${UPDATE_CALLS}"
-  run ! grep -q -- '--no-silent' "${UPDATE_CALLS}"
-
-  : >"${UPDATE_CALLS}"
+run_terminal_update() {
   # BSD and util-linux script take the command differently.
   if [ "${OSTYPE#darwin}" != "${OSTYPE}" ]; then
     run script -q /dev/null /bin/bash "${SELF_UPDATE_TEST_ROOT}/bin/self-update" plannotator
@@ -342,11 +343,37 @@ run_update() {
     # shellcheck disable=SC2016
     run script -qec '/bin/bash "$SELF_UPDATE_TEST_ROOT/bin/self-update" plannotator' /dev/null
   fi
+}
+
+@test "only interactive Plannotator binary downloads get a curl meter, including retries" {
+  export PLANNOTATOR_LATEST=0.29.64 PLANNOTATOR_TEST_DOWNLOAD=1
+  run_update plannotator
+  [ "${status}" -eq 0 ]
+  grep -q '^curl -fsSL -C - .*tar.xz$' "${UPDATE_CALLS}"
+  run ! grep -q -- '--no-silent' "${UPDATE_CALLS}"
+
+  : >"${UPDATE_CALLS}"
+  run_terminal_update
   [ "${status}" -eq 0 ]
   [ "$(grep -c -- '--no-silent' "${UPDATE_CALLS}")" -eq 1 ]
-  grep -q '^curl -fsSL -C - -o partial file .*tar.xz --no-silent --stderr /dev/tty$' "${UPDATE_CALLS}"
+  grep -q '^curl -fsSL -C - -o partial file .*tar.xz --no-silent$' "${UPDATE_CALLS}"
   grep -q '^curl -fsSLI .*tar.xz$' "${UPDATE_CALLS}"
   grep -q '^curl -fsSL .*sha256$' "${UPDATE_CALLS}"
+  [[ "${output}" != *'Average Speed'* && "${output}" != *'Dload'* ]]
+  [[ "${output}" == *$'\r\033[KConnecting... 0:00:24\r\033[K0%  335k/66.4M  94kB/s  left 1:36:32'* ]]
+}
+
+@test "the compact meter drops the ETA before it wraps in a narrow pane" {
+  export PLANNOTATOR_LATEST=0.29.64 PLANNOTATOR_TEST_DOWNLOAD=1 METER_COLS=32
+  run_terminal_update
+  [ "${status}" -eq 0 ]
+  [[ "${output}" == *'0%  335k/66.4M  94kB/s'* && "${output}" != *'left'* ]]
+}
+
+@test "the compact meter preserves curl failures for the installer" {
+  export PLANNOTATOR_LATEST=0.29.64 PLANNOTATOR_TEST_DOWNLOAD=1 CURL_TEST_EXIT=28
+  run_terminal_update
+  [[ "${output}" == *'Connecting...'* && "${output}" != *'Updated to'* ]]
 }
 
 @test "an interrupted Plannotator update stops the whole run, even with --keep-going" {

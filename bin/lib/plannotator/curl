@@ -1,9 +1,53 @@
 #!/usr/bin/env bash
 
-# install.sh captures curl's stderr and discards it for compressed assets.
-# Send the meter directly to the terminal only for the binary transfer.
-# Leave HEAD probes, checksums and unrelated requests alone.
-if [[ ${1-} == -fsSL && ${!#} =~ /releases/download/[^/]+/plannotator-(darwin|linux)-(arm64|x64)(\.tar\.xz|\.gz)?$ ]]; then
-  exec "${SELF_UPDATE_CURL}" "$@" --no-silent --stderr /dev/tty
+# Only intercept the installer's binary transfer to a file. Leave HEAD probes,
+# checksums and unrelated requests alone.
+if [[ ${1-} != -fsSL || " $* " != *" -o "* || ! ${!#} =~ /releases/download/[^/]+/plannotator-(darwin|linux)-(arm64|x64)(\.tar\.xz|\.gz)?$ ]]; then
+  exec "${SELF_UPDATE_CURL}" "$@"
 fi
-exec "${SELF_UPDATE_CURL}" "$@"
+
+# curl's 79-column meter wraps in split panes. Read its carriage-return
+# delimited rows and keep the cursor on one line even after a resize.
+function progress() {
+  local row line cols text speed
+  local -a fields
+  while IFS= read -r -d $'\r' row || [[ -n $row ]]; do
+    while IFS= read -r line; do
+      read -r -a fields <<<"$line"
+      case ${fields[0]-} in
+      '' | '%' | Dload) continue ;;
+      '**') text="$line" ;;
+      *)
+        if [[ ${#fields[@]} != 12 || ! ${fields[0]} =~ ^[0-9]+$ ]]; then
+          # Preserve diagnostics for install.sh, which captures stderr.
+          printf '%s\n' "$line" >&2
+          continue
+        fi
+        if [[ ${fields[1]} == 0 && ${fields[3]} == 0 ]]; then
+          text="Connecting..."
+          [[ ${fields[9]} == --:--:-- ]] || text+=" ${fields[9]}"
+        else
+          speed=${fields[11]}
+          if [[ $speed =~ ^[0-9]+$ ]] && (( speed >= 1024 )); then
+            speed="$((speed / 1024))k"
+          fi
+          text="${fields[2]}%  ${fields[3]}/${fields[1]}  ${speed}B/s"
+          [[ ${fields[10]} == --:--:-- ]] || text+="  left ${fields[10]}"
+        fi
+        ;;
+      esac
+      cols=$(stty size </dev/tty 2>/dev/null)
+      cols=${cols##* }
+      (( cols > 1 )) || cols=48
+      if (( ${#text} >= cols )); then
+        text=${text%  left *}
+      fi
+      printf '\r\033[K%.*s' "$((cols - 1))" "$text" >&3
+    done <<<"$row"
+  done
+  printf '\n' >&3
+}
+
+# install.sh captures stderr, so only the compact meter goes to the terminal.
+"${SELF_UPDATE_CURL}" "$@" --no-silent 2>&1 | progress 3>/dev/tty
+exit "${PIPESTATUS[0]}"
