@@ -8,7 +8,7 @@ require (
 	github.com/evanw/esbuild v0.28.2
 	github.com/golang/mock v1.6.0
 	github.com/isacikgoz/gia v0.2.0
-	github.com/itchyny/gojq v0.12.20
+	github.com/itchyny/gojq v0.12.21
 	github.com/marwan-at-work/mod v0.10.0
 	github.com/mikefarah/yq/v4 v4.55.1
 	github.com/mrnugget/fzz v1.1.0
