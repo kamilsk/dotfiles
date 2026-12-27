@@ -6,11 +6,11 @@ number: 1
 url: https://github.com/kamilsk/dotfiles/milestone/1
 title: "Git flow"
 state: OPEN
-openIssueCount: 27
-closedIssueCount: 14
+openIssueCount: 26
+closedIssueCount: 15
 dueOn: null
 createdAt: 2022-07-04T10:36:52Z
-updatedAt: 2025-07-30T12:05:14Z
+updatedAt: 2027-01-01T15:31:07Z
 closedAt: null
 ---
 
@@ -57,7 +57,7 @@ closedAt: null
 - [x] [[DOT-458]] — git: alias: contribute command as alternative of at
 - [ ] [[DOT-465]] — git: alias: deinit submodule
 - [ ] [[DOT-467]] — git: alias: single entry point x instead of current approach
-- [ ] [[DOT-468]] — git: alias: improve message for it
+- [x] [[DOT-468]] — git: alias: improve message for it
 - [ ] [[DOT-478]] — git: command: pull must respect tagopt
 - [x] [[DOT-480]] — git: alias: please doesn't respect tracking state
 - [x] [[DOT-481]] — git: config: disable core.quotepath
